@@ -217,6 +217,7 @@ const GameScene = {
     this._buildDealer();
     this._buildSelfTarget();
     this._buildRoomDecor();
+    this._buildMysteryWindow();
     this._buildDustParticles();
     this._buildItemBox();
     this._buildPostProcessing();
@@ -992,6 +993,19 @@ const GameScene = {
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.02, 12),
       new THREE.MeshStandardMaterial({ color: 0x771111, roughness: 0.3, metalness: 0.1 }));
     band.position.y = 1.65; group.add(band);
+    this.dealerHat = [brim, crown, pinch, band];   // 🔍 the mystery: shoot it off (see shootDealerHat)
+    this.dealerHead = head;
+    // 🤖 …under the hat: a CYBORG skull — steel plating, a glowing red lens and circuits (hidden until the hat is shot off)
+    const steel = new THREE.MeshStandardMaterial({ color: 0x8a949c, metalness: 0.9, roughness: 0.25 });
+    const redGlow = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.1, 0.255), steel); cap.position.y = 1.6;
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 12), redGlow); lens.rotation.x = Math.PI / 2; lens.position.set(0.06, 1.5, 0.13);
+    const wire1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.006, 0.01), redGlow); wire1.position.set(0, 1.585, 0.13);
+    const wire2 = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.08, 0.01), redGlow); wire2.position.set(-0.07, 1.56, 0.13);
+    const bolt1 = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), steel); bolt1.position.set(-0.12, 1.6, 0.06);
+    const bolt2 = bolt1.clone(); bolt2.position.x = 0.12;
+    this.cyborgParts = [cap, lens, wire1, wire2, bolt1, bolt2];
+    this.cyborgParts.forEach((m) => { m.visible = false; group.add(m); });
 
     // ── Neck ──
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.1, 8), skin);
@@ -1482,6 +1496,7 @@ const GameScene = {
     tvScreen.position.set(-3.0, 0.67, -3.03);
     tvScreen.rotation.y = 0.4;
     s.add(tvScreen);
+    this.tvMeshes = [tvBody, tvScreen];   // 🔍 the mystery: shoot the TV (after the window)
     // TV glow
     this._tvLight = new THREE.PointLight(0x4466aa, 0.2, 2);
     this._tvLight.position.set(-3.0, 0.7, -3.0);
@@ -2082,6 +2097,114 @@ const GameScene = {
     return !!this.snowGlobe;
   },
 
+  // ═══════ 🔍 THE MYSTERY (offline only): shoot the window next to the dealer → no reaction… then the TV wakes up and
+  // he looks at you, then at the TV, 10 times → shoot his hat → a CYBORG head (🔍 Mystery Solver) → shoot the head
+  // (🤖 Mechanical Shooter). buckshot.js runs the steps; these are the props and animations. ═══════
+  _buildMysteryWindow() {
+    const s = this.scene, g = new THREE.Group();
+    g.position.set(1.55, 1.75, -3.95);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0c, roughness: 0.8 });
+    const night = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.5), new THREE.MeshBasicMaterial({ color: 0x0a1028 }));
+    night.position.z = -0.03; g.add(night);
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: 0xdde6ff }));
+    moon.position.set(0.18, 0.12, -0.025); g.add(moon);
+    for (const [w, h, x, y] of [[0.76, 0.05, 0, 0.275], [0.76, 0.05, 0, -0.275], [0.05, 0.6, -0.355, 0], [0.05, 0.6, 0.355, 0], [0.66, 0.025, 0, 0], [0.025, 0.5, 0, 0]]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), frameMat); bar.position.set(x, y, 0); g.add(bar);
+    }
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.5), new THREE.MeshStandardMaterial({ color: 0x9fb8d6, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.2, depthWrite: false }));
+    glass.position.z = 0.005; g.add(glass);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 0.08), new THREE.MeshBasicMaterial({ visible: false }));
+    g.add(hit);
+    s.add(g);
+    this.mysteryWindow = { group: g, glass, hit, broken: false };
+    this._shards = [];
+  },
+  /** 🔍 The window shatters: the glass falls out in pieces. */
+  shatterMysteryWindow() {
+    const w = this.mysteryWindow; if (!w || w.broken) return;
+    w.broken = true; w.glass.visible = false;
+    const mat = new THREE.MeshBasicMaterial({ color: 0xcfe0f5, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+    for (let i = 0; i < 14; i++) {
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.06 + Math.random() * 0.08, 0.05 + Math.random() * 0.08), mat);
+      sh.position.set(1.55 + (Math.random() - 0.5) * 0.6, 1.75 + (Math.random() - 0.5) * 0.45, -3.9);
+      sh.userData.v = new THREE.Vector3((Math.random() - 0.5) * 0.02, Math.random() * 0.01, 0.01 + Math.random() * 0.02);
+      sh.userData.spin = (Math.random() - 0.5) * 0.3;
+      this.scene.add(sh); this._shards.push(sh);
+    }
+    if (!this._shardTick) {
+      this._shardTick = true;
+      const step = () => {
+        this._shards = this._shards.filter((sh) => {
+          sh.userData.v.y -= 0.0015; sh.position.add(sh.userData.v); sh.rotation.x += sh.userData.spin; sh.rotation.y += sh.userData.spin;
+          if (sh.position.y < 0.02) { sh.position.y = 0.02; sh.userData.v.set(0, 0, 0); sh.userData.spin = 0; }
+          return true;
+        });
+        if (this._shards.some((sh) => sh.userData.v.lengthSq() > 0)) requestAnimationFrame(step); else this._shardTick = false;
+      };
+      requestAnimationFrame(step);
+    }
+  },
+  _drawTvSignal(time) {   // a red glowing eye on the TV, blinking
+    const c = this._tvCtx; c.fillStyle = '#0a0000'; c.fillRect(0, 0, 64, 48);
+    const open = (Math.floor(time / 600) % 5) !== 0;
+    c.fillStyle = '#ff2020'; c.beginPath(); c.ellipse(32, 24, 18, open ? 10 : 1.5, 0, 0, Math.PI * 2); c.fill();
+    if (open) { c.fillStyle = '#000'; c.beginPath(); c.arc(32, 24, 5, 0, Math.PI * 2); c.fill(); }
+    if (this._tvTexture) this._tvTexture.needsUpdate = true;
+    if (this._tvLight) { this._tvLight.color.setHex(0xff2020); this._tvLight.intensity = 0.35; }
+  },
+  /** 🔍 The TV is shot: sparks, then it wakes up with a red eye. */
+  shootTv() {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+    for (let i = 0; i < 14; i++) {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.012, 4, 4), mat);
+      sp.position.set(-3.0, 0.7, -3.0); sp.userData.v = new THREE.Vector3((Math.random() - 0.5) * 0.03, Math.random() * 0.03, Math.random() * 0.03);
+      this.scene.add(sp);
+      const t0 = performance.now(), tick = () => { sp.userData.v.y -= 0.0015; sp.position.add(sp.userData.v); if (performance.now() - t0 < 800) requestAnimationFrame(tick); else this.scene.remove(sp); };
+      requestAnimationFrame(tick);
+    }
+    this._tvSignal = true;
+  },
+  /** 🔍 After the TV: the dealer looks at YOU, then at the TV — `times` times. */
+  async dealerStare(times) {
+    this._tvSignal = true;
+    const g = this.opponentMesh, turn = (to, ms) => new Promise((res) => {
+      const from = g.rotation.y, t0 = performance.now();
+      const tick = () => { const k = Math.min(1, (performance.now() - t0) / ms); g.rotation.y = from + (to - from) * (k * k * (3 - 2 * k)); k < 1 ? requestAnimationFrame(tick) : res(); };
+      requestAnimationFrame(tick);
+    });
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < (times || 10); i++) {
+      await turn(0, 260); await pause(160);       // stares at you…
+      await turn(-1.1, 260); await pause(160);    // …looks at the TV
+    }
+    await turn(0, 300);
+  },
+  /** 🔍 The hat flies off — and there's a cyborg underneath. */
+  shootDealerHat() {
+    if (!this.dealerHat || this.hatOff) return;
+    this.hatOff = true;
+    const parts = this.dealerHat, t0 = performance.now();
+    const tick = () => {
+      const k = (performance.now() - t0) / 900;
+      parts.forEach((m, i) => { m.position.y += 0.012 - k * 0.012; m.position.z -= 0.01; m.rotation.x += 0.12 + i * 0.01; });
+      if (k < 1) requestAnimationFrame(tick); else parts.forEach((m) => (m.visible = false));
+    };
+    requestAnimationFrame(tick);
+    this.cyborgParts.forEach((m) => (m.visible = true));
+    if (this.dealerHead) this.dealerHead.material = new THREE.MeshStandardMaterial({ color: 0x9a8a72, metalness: 0.35, roughness: 0.5 });
+  },
+  /** 🤖 The cyborg head is hit: sparks. */
+  cyborgSparks() {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+    for (let i = 0; i < 12; i++) {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.01, 4, 4), mat);
+      sp.position.set((Math.random() - 0.5) * 0.15, 1.55, -2.1); sp.userData.v = new THREE.Vector3((Math.random() - 0.5) * 0.03, Math.random() * 0.03, Math.random() * 0.03);
+      this.scene.add(sp);
+      const t0 = performance.now(), tick = () => { sp.userData.v.y -= 0.0015; sp.position.add(sp.userData.v); if (performance.now() - t0 < 700) requestAnimationFrame(tick); else this.scene.remove(sp); };
+      requestAnimationFrame(tick);
+    }
+  },
+
   _buildSnowGlobe() {
     if (!this._globeMats) { // built once, reused by every globe/shatter
       this._globeMats = {
@@ -2253,6 +2376,21 @@ const GameScene = {
     if (globe.length) {
       const near = target === 'opponent' ? opp[0].distance : target === 'self' ? self[0].distance : Infinity;
       if (globe[0].distance < near) target = 'globe';
+    }
+    // 🔍 the mystery targets (buckshot.js only takes them in an offline game)
+    const near = () => (target === 'opponent' ? opp[0].distance : target === 'self' ? self[0].distance : target === 'globe' ? globe[0].distance : Infinity);
+    const win = this.mysteryWindow && !this.mysteryWindow.broken ? this.raycaster.intersectObject(this.mysteryWindow.hit, false) : [];
+    if (win.length && win[0].distance < near()) target = 'window';
+    if (this.mysteryStage === 'tv' && this.tvMeshes) {
+      const tv = this.raycaster.intersectObjects(this.tvMeshes, false);
+      if (tv.length && tv[0].distance < near()) target = 'tv';
+    }
+    if (this.mysteryStage === 'hat' && this.dealerHat && !this.hatOff) {
+      const hat = this.raycaster.intersectObjects(this.dealerHat, false);
+      if (hat.length && (target === 'opponent' || hat[0].distance <= near())) target = 'hat';
+    } else if (this.hatOff && !this.cyborgShot && target === 'opponent') {
+      const head = this.raycaster.intersectObjects([this.dealerHead, ...this.cyborgParts], false);
+      if (head.length && head[0].distance <= opp[0].distance + 0.001) target = 'cyborg';
     }
     if (target && this.onShoot) { this.canInteract = false; this.onShoot(target); }
   },
@@ -2431,7 +2569,8 @@ const GameScene = {
     if (Math.floor(time / 50) % 3 === 0) this._updateGrain();
 
     // TV static
-    if (this._tvCtx && Math.floor(time / 80) % 2 === 0) {
+    if (this._tvSignal && this._tvCtx) this._drawTvSignal(time);   // 🔍 the mystery: the TV wakes up
+    else if (this._tvCtx && Math.floor(time / 80) % 2 === 0) {
       const ctx = this._tvCtx;
       const img = ctx.createImageData(64, 48);
       for (let i = 0; i < img.data.length; i += 4) {

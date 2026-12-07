@@ -353,6 +353,8 @@ const Game = {
   async playerShoot(target) {
     if (!this.turnActive || !this.isPlayerTurn) return;
     if (target === 'globe' && (this.mode !== 'offline' || !GameScene.snowGlobe)) return; // 🔮 offline only
+    if (['window', 'tv', 'hat', 'cyborg'].includes(target) && this.mode !== 'offline') target = target === 'cyborg' || target === 'hat' ? 'opponent' : null;   // 🔍 the mystery: offline only
+    if (!target) { GameScene.canInteract = true; return; }   // (online: the window isn't a target)
     this.turnActive = false;
     this.els.itemButtons.classList.add('hidden');
 
@@ -364,16 +366,44 @@ const Game = {
       await GameScene.fireEffect(true);
       let damage = this.sawedOff ? 2 : 1;
       // ⚡ Hot Shell (arcade ability "power"): chance of +1 damage on a live shot at the dealer.
-      const power = target === 'opponent' && this._abilityRoll('power');
+      const power = (target === 'opponent' || target === 'cyborg') && this._abilityRoll('power');
       if (power) damage += 1;
 
       await this._delay(200);
       GameScene.putGunDown();
 
-      if (target === 'opponent') {
+      if (target === 'window') {
+        // 🔍 THE MYSTERY 1/4: the window shatters — and the dealer has NO reaction at all. Now the TV can be shot.
+        GameAudio.playGlassBreak && GameAudio.playGlassBreak();
+        GameScene.shatterMysteryWindow();
+        GameScene.mysteryStage = 'tv';
+        this._showMessage('LIVE ROUND! The window shatters…');
+        await this._delay(1600);
+        this._showMessage('…the dealer doesn\'t react. Not even a blink. (The old TV in the corner…?)');
+      } else if (target === 'tv') {
+        // 🔍 THE MYSTERY 2/4: the TV wakes up with a red eye — and he looks at you, then at the TV, 10 times. Now the hat.
+        GameScene.shootTv();
+        this._showMessage('LIVE ROUND! The TV sparks… and switches ON.');
+        await this._delay(1200);
+        await GameScene.dealerStare(10);
+        GameScene.mysteryStage = 'hat';
+        this._showMessage('He keeps looking at you, then the TV… what is he hiding under that hat?');
+      } else if (target === 'hat') {
+        // 🔍 THE MYSTERY 3/4: the hat flies off — he's a CYBORG. 🔍 Mystery Solver + a 🤖 Robot Minion in Monster Attack!
+        GameScene.shootDealerHat();
+        GameScene.mysteryStage = 'cyborg';
+        this._showMessage('LIVE ROUND! The hat flies off… HE\'S A CYBORG!');
+        let fresh = false; try { fresh = window.ArcadeShop && ArcadeShop.unlockMystery ? ArcadeShop.unlockMystery() : false; } catch (e) {}
+        if (fresh) { await this._delay(1400); this._showMessage('🔍 MYSTERY SOLVER! Title + a 🤖 Robot Minion pet in Monster Attack!'); }
+      } else if (target === 'opponent' || target === 'cyborg') {
+        if (target === 'cyborg') {   // 🔍 THE MYSTERY 4/4: shoot the cyborg head → 🤖 Mechanical Shooter (and Robert in REBUILD knows more…)
+          GameScene.cyborgShot = true; GameScene.cyborgSparks();
+          let fresh = false; try { fresh = window.ArcadeShop && ArcadeShop.unlockMechShooter ? ArcadeShop.unlockMechShooter() : false; } catch (e) {}
+          if (fresh) setTimeout(() => this._showMessage('🤖 MECHANICAL SHOOTER! A secret title — and Robert in REBUILD has something to tell you…'), 1800);
+        }
         this.dealerLives = Math.max(0, this.dealerLives - damage);
         await GameScene.opponentHitReaction();
-        this._showMessage('LIVE ROUND! -' + damage + (power ? ' · 🔥 Hot Shell +1!' : ''));
+        this._showMessage((target === 'cyborg' ? '⚡ SPARKS! ' : '') + 'LIVE ROUND! -' + damage + (power ? ' · 🔥 Hot Shell +1!' : ''));
 
         if (this.dealerLives <= 0) {
           this._roundWon();
