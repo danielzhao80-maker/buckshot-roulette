@@ -2193,6 +2193,13 @@ const GameScene = {
     this.cyborgParts.forEach((m) => (m.visible = true));
     if (this.dealerHead) this.dealerHead.material = new THREE.MeshStandardMaterial({ color: 0x9a8a72, metalness: 0.35, roughness: 0.5 });
   },
+  /** 👾 The Bot Invasion: the dealer sits down as the BOT MASTER — no hat, the metal head showing. */
+  botMaster() {
+    if (this.dealerHat) this.dealerHat.forEach((m) => (m.visible = false));
+    this.hatOff = true; this.cyborgShot = true;   // (no mystery shots in this fight)
+    (this.cyborgParts || []).forEach((m) => (m.visible = true));
+    if (this.dealerHead) this.dealerHead.material = new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.8, roughness: 0.3, emissive: 0x330000 });
+  },
   /** 🤖 The cyborg head is hit: sparks. */
   cyborgSparks() {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd166 });

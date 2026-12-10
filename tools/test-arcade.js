@@ -617,6 +617,36 @@ async function testReaper(t) {
   [ONCE, NEXT, 'monster_attack_event_force', 'monster_attack_candy', 'monster_attack_hw_earned_' + Y].forEach((k) => ls.removeItem(k));
 }
 
+// ---------------------------------------------------------------- 6c. 🤖 the Bot Invasion (after the bot hunt)
+async function testBotWar(t) {
+  const { Game, ls, win } = t;
+  const NEXT = 'buckshot_botwar_next';
+  section('🤖 Bot Invasion: 3 lives vs the 👾 Bot Master\'s 6');
+  Game.mode = 'offline'; ls.removeItem(NEXT);
+  eq('a normal game: no bots', Game._rollBotWar(), false);
+  ls.setItem(NEXT, '1');
+  eq('the 🤖 BOT INVASION button: the next game is against the Bot Master', Game._rollBotWar(), true);
+  check('…once', ls.getItem(NEXT) === null);
+  Game.mode = 'online'; ls.setItem(NEXT, '1'); eq('never online', Game._rollBotWar(), false); ls.removeItem(NEXT); Game.mode = 'offline';
+  Game.botwar = true; Game.round = 1; t.setStock(LIVES_KEY, 2); t.setSave({ abilities: lv({ tough: 5 }) }); t.rnd.value = 0;
+  Game._startRound();
+  eq('you: 3 lives (no extra life, no Lucky Charge)', Game.playerLives, 3);
+  eq('the Bot Master: 6 (double)', Game.dealerLives, 6);
+  eq('…your extra lives are kept for normal games', t.stock(LIVES_KEY), 2);
+  eq('your max is 3 (cigarettes can\'t go past it)', Game._pMax(), 3);
+  const src = read('js/buckshot.js') + HTML;   // (_endGame / _showMessage are stubbed in these tests)
+  check('the game is 1 round, and the dealer is called the BOT MASTER', /this\.maxRounds = this\.botwar \? 1 : 3/.test(Game.start.toString()) && /replace\(\/DEALER\/g, 'BOT MASTER'\)/.test(src));
+  check('win: "YOU BEAT THE BOT MASTER!" — and it counts for 👑 King of the Bots', /if \(playerWon && this\.botwar\) try \{ window\.ArcadeShop && ArcadeShop\.winBotWar && ArcadeShop\.winBotWar\('bs'\)/.test(src) && /YOU BEAT THE BOT MASTER/.test(src));
+  check('a 🤖 BOT INVASION button on the menu (only after the bot hunt)', /id="btn-botwar"/.test(HTML) && /ArcadeShop\.botWarReady\(\)/.test(src));
+  section('👑 Bot Shot (King of the Bots): the first live hit each round does 3 damage');
+  Game.botwar = false; Game.mode = 'offline'; Game.round = 1; win.ArcadeShop.botKing = () => true; Game._startRound();
+  check('King of the Bots: the Bot Shot is ready each round', Game._botShotReady === true);
+  Game.mode = 'online'; Game._startRound(); check('…not online', Game._botShotReady === false); Game.mode = 'offline';
+  delete win.ArcadeShop.botKing; Game._startRound(); check('…not without the title', Game._botShotReady === false);
+  check('…3 damage on a live hit at the dealer, once', /const botShot = target === 'opponent' && this\._botShotReady;\s*if \(botShot\) \{ damage = Math\.max\(damage, 3\); this\._botShotReady = false;/.test(read('js/buckshot.js') + HTML));
+  Game.botwar = false; Game.maxRounds = 3; t.setStock(LIVES_KEY, 0); t.setSave({});
+}
+
 // ---------------------------------------------------------------- 7. secret: Backrooms snow globe
 async function testSnowGlobe(t) {
   const { win, Game, GameScene: G } = t;
@@ -816,6 +846,7 @@ async function runEnv(name, scripts, opts) {
   await testEffects(t);
   testBonusItems(t, opts.online);
   await testReaper(t);
+  await testBotWar(t);
   await testSnowGlobe(t);
   check('no runtime errors during tests', envErrors.length === 0, envErrors.slice(0, 3));
   win.close();

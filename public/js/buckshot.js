@@ -86,7 +86,10 @@ const Game = {
     GameScene.init();
     GameScene.setSnowGlobe(this.mode === 'offline'); // 🔮 secret snow globe: offline only
     this.reaper = this._rollReaper();
+    this.botwar = this._rollBotWar(); if (this.botwar) this.reaper = false;   // 🤖
+    this.maxRounds = this.botwar ? 1 : 3;
     GameScene.setReaper(this.reaper);
+    if (this.botwar && GameScene.botMaster) GameScene.botMaster();   // 👾 the dealer, as the Bot Master
     GameAudio.init();
 
     GameScene.onShoot = (target) => this.playerShoot(target);
@@ -125,6 +128,7 @@ const Game = {
     GameScene.init();
     GameScene.setSnowGlobe(this.mode === 'offline'); // 🔮 secret snow globe: offline only
     this.reaper = !!saved.reaper;
+    this.botwar = false; this.maxRounds = 3;
     GameScene.setReaper(this.reaper);
     GameAudio.init();
     GameScene.onShoot = (target) => this.playerShoot(target);
@@ -154,12 +158,16 @@ const Game = {
     this.maxLives = this.roundCharges[this.round - 1] || 6;
     this.playerLives = this.maxLives;
     this.dealerLives = this.maxLives;
-    this._useExtraLife();
+    if (!this.botwar) this._useExtraLife();
+    this._botShotReady = this._botKing();   // 👑
     // ⚡ Lucky Charge (arcade ability "tough"): chance of a gold bonus charge; never stacks past +1.
-    const tough = this._abilityRoll('tough') && this.playerLives <= this.maxLives;
+    const tough = !this.botwar && this._abilityRoll('tough') && this.playerLives <= this.maxLives;
     if (tough) this.playerLives = this.maxLives + 1;
 
-    this._showMessage('ROUND ' + this.round + (tough ? ' · 🍀 Lucky Charge: bonus charge!' : ''));
+    // 🤖 THE BOT INVASION: you get 3 lives, the 👾 Bot Master gets DOUBLE (6). One round, 4 items each.
+    if (this.botwar) { this.maxLives = 6; this.playerLives = 3; this.dealerLives = 6; }
+    if (this.botwar) this._showMessage('🤖 BOT INVASION · YOU: 3 LIVES · 👾 BOT MASTER: 6');
+    else this._showMessage('ROUND ' + this.round + (tough ? ' · 🍀 Lucky Charge: bonus charge!' : ''));
 
     setTimeout(() => {
       this._loadNewShells();
@@ -191,7 +199,7 @@ const Game = {
     this.shellIndex = 0;
 
     // Deal items (none in round 1)
-    const itemCount = this.maxItemsPerRound[this.round - 1] ?? 4;
+    const itemCount = this.botwar ? 4 : (this.maxItemsPerRound[this.round - 1] ?? 4);
     this.playerItems = this._generateItems(itemCount);
     this._addBonusItems();
     this.dealerItems = this._generateItems(itemCount);
@@ -299,7 +307,7 @@ const Game = {
         this._showMessage(insight ? '👁️ Sharp Eyes: ' + insight.toUpperCase() + ' · PICK UP THE SHOTGUN' : 'PICK UP THE SHOTGUN');
       }, 1000);
     } else {
-      this.els.turnText.textContent = this.reaper ? "☠️ REAPER'S TURN" : "DEALER'S TURN";
+      this.els.turnText.textContent = this.reaper ? "☠️ REAPER'S TURN" : this.botwar ? "👾 BOT MASTER'S TURN" : "DEALER'S TURN";
       this.els.turnIndicator.classList.remove('hidden');
       this.els.itemButtons.classList.add('hidden');
 
@@ -339,6 +347,15 @@ const Game = {
     try { if (localStorage.getItem('monster_attack_hw_reaper_next') === '1') { localStorage.removeItem('monster_attack_hw_reaper_next'); return true; } } catch (e) {}
     return Math.random() < 0.05;
   },
+  /** 🤖 The Bot Invasion: the menu's button sets a flag; the next offline game is against the 👾 Bot Master. */
+  _rollBotWar() {
+    if (this.mode !== 'offline') return false;
+    let on = false;
+    try { on = localStorage.getItem('buckshot_botwar_next') === '1'; localStorage.removeItem('buckshot_botwar_next'); } catch (e) {}
+    return on;
+  },
+  _pMax() { return this.botwar ? 3 : this.maxLives; },
+  _botKing() { try { return this.mode !== 'online' && !!(window.ArcadeShop && ArcadeShop.botKing && ArcadeShop.botKing()); } catch (e) { return false; } },   // your max lives (3 against the bots)
   _reaperCandy(playerWon) {
     if (!this.reaper) return 0;
     const H = window.ArcadeShop && ArcadeShop.halloween;
@@ -368,6 +385,9 @@ const Game = {
       // ⚡ Hot Shell (arcade ability "power"): chance of +1 damage on a live shot at the dealer.
       const power = (target === 'opponent' || target === 'cyborg') && this._abilityRoll('power');
       if (power) damage += 1;
+      // 👑 Bot Shot (King of the Bots — the Bot Invasion beaten in all 4 games): your first live hit on the dealer each round does 3 damage.
+      const botShot = target === 'opponent' && this._botShotReady;
+      if (botShot) { damage = Math.max(damage, 3); this._botShotReady = false; this._showMessage('🤖 BOT SHOT! 3 DAMAGE'); }
 
       await this._delay(200);
       GameScene.putGunDown();
@@ -442,8 +462,8 @@ const Game = {
       await this._delay(200);
       GameScene.putGunDown();
       // ⚡ Second Wind (arcade ability "regen"): chance to heal 1 on a blank at yourself (normal max only).
-      const regen = target === 'self' && this._abilityRoll('regen') && this.playerLives < this.maxLives;
-      if (regen) this.playerLives = Math.min(this.maxLives, this.playerLives + 1);
+      const regen = target === 'self' && this._abilityRoll('regen') && this.playerLives < this._pMax();
+      if (regen) this.playerLives = Math.min(this._pMax(), this.playerLives + 1);
       this._showMessage('*click* ... blank' + (regen ? ' · 🩹 Second Wind +1' : ''));
 
       this.sawedOff = false;
@@ -663,8 +683,8 @@ const Game = {
         break;
 
       case 'cigarettes':
-        if (this.playerLives < this.maxLives) {
-          this.playerLives = Math.min(this.maxLives, this.playerLives + 1);
+        if (this.playerLives < this._pMax()) {
+          this.playerLives = Math.min(this._pMax(), this.playerLives + 1);
           this._showMessage('SMOKED CIGARETTE (+1 LIFE)');
           this.updateUI();
         } else {
@@ -761,7 +781,10 @@ const Game = {
 
     const candy = this._reaperCandy(playerWon);
     if (playerWon && !this._lostLife && window.ArcadeShop && ArcadeShop.earnTitle) ArcadeShop.earnTitle('bs-untouchable', '🛡️ UNTOUCHABLE! You won without losing a single life — title unlocked!');   // 🏅
-    if (playerWon) {
+    if (playerWon && this.botwar) try { window.ArcadeShop && ArcadeShop.winBotWar && ArcadeShop.winBotWar('bs'); } catch (e) {}   // 🤖
+    if (!playerWon && this.botwar) try { window.ArcadeShop && ArcadeShop.loseBotWar && ArcadeShop.loseBotWar('bs'); } catch (e) {}   // 💥 Cannon Fodder
+    if (playerWon && this.botwar) { GameAudio.playWin(); this.els.gameOverText.textContent = '👾 YOU BEAT THE BOT MASTER!'; this.els.gameOverText.style.color = '#44ff44'; GameScene.opponentDeath(); }
+    else if (playerWon) {
       GameAudio.playWin();
       this.els.gameOverText.textContent = (streak > 1 ? 'YOU WIN · 🔥 ' + streak + ' IN A ROW' : 'YOU WIN') + (candy ? ' · ☠️ REAPER BEATEN +' + candy + ' 🍬' : '');
       this.els.gameOverText.style.color = '#44ff44';
@@ -807,9 +830,9 @@ const Game = {
     // Player lives (charges)
     this.els.playerLives.innerHTML = '';
     // An extra life bought in the arcade shop shows as a gold charge past the normal max.
-    for (let i = 0; i < Math.max(this.maxLives, this.playerLives); i++) {
+    for (let i = 0; i < Math.max(this._pMax(), this.playerLives); i++) {
       const div = document.createElement('div');
-      div.className = 'life' + (i >= this.playerLives ? ' lost' : '') + (i >= this.maxLives ? ' bonus' : '');
+      div.className = 'life' + (i >= this.playerLives ? ' lost' : '') + (i >= this._pMax() ? ' bonus' : '');
       this.els.playerLives.appendChild(div);
     }
 
@@ -877,6 +900,7 @@ const Game = {
   /** Show a floating message that auto-fades after 2 seconds. */
   _showMessage(text) {
     if (this.reaper) text = String(text).replace(/DEALER/g, 'REAPER');
+    if (this.botwar) text = String(text).replace(/DEALER/g, 'BOT MASTER');
     this.els.messageText.textContent = text;
     this.els.messageDisplay.classList.remove('hidden');
     const clone = this.els.messageText.cloneNode(true);
@@ -972,3 +996,11 @@ const Game = {
     location.reload();
   }
 };
+
+// 🤖 THE BOT INVASION button — shown once every hidden bot is found (Robert's mission in REBUILD)
+(function botWarButton() {
+  const b = typeof document !== 'undefined' && document.getElementById('btn-botwar'); if (!b) return;
+  let ready = false; try { ready = !!(window.ArcadeShop && ArcadeShop.botWarReady && ArcadeShop.botWarReady()); } catch (e) {}
+  b.classList.toggle('hidden', !ready);
+  b.addEventListener('click', () => { try { localStorage.setItem('buckshot_botwar_next', '1'); } catch (e) {} document.getElementById('btn-offline').click(); });
+})();
