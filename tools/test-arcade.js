@@ -624,8 +624,12 @@ async function testBotWar(t) {
   section('🤖 Bot Invasion: 3 lives vs the 👾 Bot Master\'s 6');
   Game.mode = 'offline'; ls.removeItem(NEXT);
   eq('a normal game: no bots', Game._rollBotWar(), false);
+  win.ArcadeShop.botWarOpen = () => true;
   ls.setItem(NEXT, '1');
   eq('the 🤖 BOT INVASION button: the next game is against the Bot Master', Game._rollBotWar(), true);
+  win.ArcadeShop.botWarOpen = () => false; ls.setItem(NEXT, '1');
+  eq('…ONE TIME ONLY: once you have won it, no more Bot Master', Game._rollBotWar(), false);
+  delete win.ArcadeShop.botWarOpen;
   check('…once', ls.getItem(NEXT) === null);
   Game.mode = 'online'; ls.setItem(NEXT, '1'); eq('never online', Game._rollBotWar(), false); ls.removeItem(NEXT); Game.mode = 'offline';
   Game.botwar = true; Game.round = 1; t.setStock(LIVES_KEY, 2); t.setSave({ abilities: lv({ tough: 5 }) }); t.rnd.value = 0;
@@ -637,7 +641,7 @@ async function testBotWar(t) {
   const src = read('js/buckshot.js') + HTML;   // (_endGame / _showMessage are stubbed in these tests)
   check('the game is 1 round, and the dealer is called the BOT MASTER', /this\.maxRounds = this\.botwar \? 1 : 3/.test(Game.start.toString()) && /replace\(\/DEALER\/g, 'BOT MASTER'\)/.test(src));
   check('win: "YOU BEAT THE BOT MASTER!" — and it counts for 👑 King of the Bots', /if \(playerWon && this\.botwar\) try \{ window\.ArcadeShop && ArcadeShop\.winBotWar && ArcadeShop\.winBotWar\('bs'\)/.test(src) && /YOU BEAT THE BOT MASTER/.test(src));
-  check('a 🤖 BOT INVASION button on the menu (only after the bot hunt)', /id="btn-botwar"/.test(HTML) && /ArcadeShop\.botWarReady\(\)/.test(src));
+  check('a 🤖 BOT INVASION button on the menu (only after the bot hunt)', /id="btn-botwar"/.test(HTML) && /ArcadeShop\.botWarOpen\('bs'\)/.test(src));
   section('👑 Bot Shot (King of the Bots): the first live hit each round does 3 damage');
   Game.botwar = false; Game.mode = 'offline'; Game.round = 1; win.ArcadeShop.botKing = () => true; Game._startRound();
   check('King of the Bots: the Bot Shot is ready each round', Game._botShotReady === true);

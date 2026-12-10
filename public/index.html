@@ -4135,6 +4135,7 @@ const Game = {
     if (this.mode !== 'offline') return false;
     let on = false;
     try { on = localStorage.getItem('buckshot_botwar_next') === '1'; localStorage.removeItem('buckshot_botwar_next'); } catch (e) {}
+    try { if (on && window.ArcadeShop && ArcadeShop.botWarOpen && !ArcadeShop.botWarOpen('bs')) on = false; } catch (e) {}   // (one time only)
     return on;
   },
   _pMax() { return this.botwar ? 3 : this.maxLives; },
@@ -4846,7 +4847,7 @@ const Game = {
 // 🤖 THE BOT INVASION button — shown once every hidden bot is found (Robert's mission in REBUILD)
 (function botWarButton() {
   const b = typeof document !== 'undefined' && document.getElementById('btn-botwar'); if (!b) return;
-  let ready = false; try { ready = !!(window.ArcadeShop && ArcadeShop.botWarReady && ArcadeShop.botWarReady()); } catch (e) {}
+  let ready = false; try { ready = !!(window.ArcadeShop && ArcadeShop.botWarOpen && ArcadeShop.botWarOpen('bs')); } catch (e) {}   // (one time only: gone once you've won it)
   b.classList.toggle('hidden', !ready);
   b.addEventListener('click', () => { try { localStorage.setItem('buckshot_botwar_next', '1'); } catch (e) {} document.getElementById('btn-offline').click(); });
 })();
