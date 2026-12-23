@@ -617,6 +617,69 @@ async function testReaper(t) {
   [ONCE, NEXT, 'monster_attack_event_force', 'monster_attack_candy', 'monster_attack_hw_earned_' + Y].forEach((k) => ls.removeItem(k));
 }
 
+// ---------------------------------------------------------------- 6b3. 🌸 ☀️ 🍂 the season bosses
+async function testSeasonDealers(t) {
+  const { Game, GameScene: G, ls, rnd, w } = t;
+  const Y = new Date().getFullYear(), num = (k) => parseInt(ls.getItem(k), 10) || 0;
+  for (const [id, key, cur, name] of [['spring', 'sf', 'petals', 'BLOSSOM'], ['summer', 'ss', 'shells', 'SUNBEAM'], ['harvest', 'ah', 'acorns', 'HARVEST']]) {
+    const NEXT = `monster_attack_${key}_dealer_next`, ONCE = `monster_attack_${key}_once_dealer_${Y}`, CUR = 'monster_attack_' + cur, TOK = `monster_attack_${key}_token`;
+    section(`🌸 ☀️ 🍂 ${name} takes the dealer's seat`);
+    ls.setItem('monster_attack_event_force', id); [NEXT, ONCE, CUR, TOK, 'monster_attack_season_boost'].forEach((k) => ls.removeItem(k)); Game.mode = 'offline';
+    rnd.value = 0.5; eq('a normal game: the dealer', Game._rollSeason(), '');
+    rnd.value = 0.01; eq('5% of games: the boss', Game._rollSeason(), id);
+    rnd.value = 0.5; ls.setItem(NEXT, '1'); eq('challenged: always', Game._rollSeason(), id); eq('…once', Game._rollSeason(), '');
+    Game.mode = 'online'; rnd.value = 0.01; eq('never in online games', Game._rollSeason(), ''); Game.mode = 'offline';
+    ls.setItem('monster_attack_event_force', 'halloween'); eq('never in another event', Game._rollSeason(), ''); ls.setItem('monster_attack_event_force', id);
+    Game.season = id; ls.setItem(CUR, '40');
+    eq('its name', Game._seasonName(), name);
+    check('lose: −30', /TOOK 30/.test(Game._seasonPrize(false)) && num(CUR) === 10); check('…never below 0', /TOOK 10/.test(Game._seasonPrize(false)) && num(CUR) === 0);
+    check('win: +50, 5 special items and the boost', /BEATEN \+50/.test(Game._seasonPrize(true)) && num(CUR) === 50 && num(TOK) === 5 && !!ls.getItem('monster_attack_season_boost'));
+    eq('…once a year', Game._seasonPrize(true), ''); rnd.value = 0.01; eq('…and then the dealer is back for good', Game._rollSeason(), '');
+    Game.season = ''; eq('a game against the dealer gives nothing', Game._seasonPrize(true), '');
+    G.scene = new THREE.Scene(); G._buildDealer();
+    const head = G.opponentMesh.getObjectByName('opponentHead');
+    check('built with the dealer, hidden', G.seasonMeshes[id].parent === G.opponentMesh && !G.seasonMeshes[id].visible && G.seasonMeshes[id].children.length >= 12);
+    G.setSeason(id); check('setSeason: only this boss shows, with its own head', Object.keys(G.seasonMeshes).every((k) => G.seasonMeshes[k].visible === (k === id)) && !head.visible && G._dealerFace.length > 10 && G._dealerFace.every((o) => !o.visible));
+    G.setReaper(false); G.setSeason(''); check('…and the dealer comes back', !G.seasonMeshes[id].visible && head.visible && G._dealerFace.every((o) => o.visible));
+    G.scene = null; [NEXT, ONCE, CUR, TOK, 'monster_attack_season_boost', 'monster_attack_event_force', `monster_attack_${key}_earned_${Y}`].forEach((k) => ls.removeItem(k));
+  }
+  check('start and restore put the boss in the chair, and a saved game remembers it', /setSeason\(this\.season\)/.test(Game.start.toString()) && /saved\.season/.test(Game.restore.toString()) && /season: this\.season/.test(Game.getSaveState.toString()));
+}
+
+// ---------------------------------------------------------------- 6b2. 💘 Cupid (Valentine's)
+async function testCupid(t) {
+  const { Game, GameScene: G, ls, rnd } = t;
+  const Y = new Date().getFullYear(), ONCE = 'monster_attack_vl_once_cupid_' + Y, NEXT = 'monster_attack_vl_cupid_next';
+  section("💘 Cupid (Valentine's): who sits in the chair");
+  ls.setItem('monster_attack_event_force', 'valentine'); ls.removeItem(ONCE); ls.removeItem(NEXT);
+  Game.mode = 'offline';
+  rnd.value = 0.5; eq('a normal game: the dealer', Game._rollCupid(), false);
+  rnd.value = 0.01; eq('5% of games: Cupid', Game._rollCupid(), true);
+  rnd.value = 0.5; ls.setItem(NEXT, '1'); eq('challenged: always her', Game._rollCupid(), true);
+  Game.mode = 'online'; rnd.value = 0.01; eq('never in online games', Game._rollCupid(), false); Game.mode = 'offline';
+  ls.setItem('monster_attack_event_force', 'halloween'); eq("never outside Valentine's", Game._rollCupid(), false);
+  ls.setItem('monster_attack_event_force', 'valentine');
+  section('💘 Cupid: hearts');
+  const hearts = () => parseInt(ls.getItem('monster_attack_hearts'), 10) || 0;
+  ls.setItem('monster_attack_hearts', '50'); Game.cupid = true;
+  eq('lose: she steals 30 hearts', Game._cupidHearts(false), -30); eq('…50 → 20', hearts(), 20);
+  eq('lose again: never below 0', Game._cupidHearts(false), -20); eq('…20 → 0', hearts(), 0);
+  const earned0 = parseInt(ls.getItem('monster_attack_vl_earned_' + Y), 10) || 0;
+  eq('win: +50 hearts', Game._cupidHearts(true), 50); eq('…0 → 50', hearts(), 50);
+  eq("…and it counts for the Valentine's Pass", (parseInt(ls.getItem('monster_attack_vl_earned_' + Y), 10) || 0) - earned0, 50);
+  rnd.value = 0.01; ls.setItem(NEXT, '1');
+  eq("beaten once: she never comes back this Valentine's", Game._rollCupid(), false);
+  eq('a game against the dealer gives or takes no hearts', (Game.cupid = false, Game._cupidHearts(true)), 0);
+  section('💘 Cupid: the look');
+  G.scene = new THREE.Scene(); G._buildDealer();
+  check('a hidden Cupid (wings, halo, heart, bow) is built with the dealer', G.cupidMesh && G.cupidMesh.parent === G.opponentMesh && !G.cupidMesh.visible && G.cupidMesh.children.length >= 8);
+  G.setCupid(true); check('setCupid(true): she shows', G.cupidMesh.visible);
+  G.setCupid(false); check('setCupid(false): back to the dealer', !G.cupidMesh.visible);
+  check('Game.start/restore put Cupid in the chair, and a saved game remembers her', /setCupid\(this\.cupid\)/.test(Game.start.toString()) && /this\.cupid = !!saved\.cupid/.test(Game.restore.toString()) && /cupid: !!this\.cupid/.test(Game.getSaveState.toString()));
+  G.scene = null; Game.cupid = false;
+  [ONCE, NEXT, 'monster_attack_event_force', 'monster_attack_hearts', 'monster_attack_vl_earned_' + Y].forEach((k) => ls.removeItem(k));
+}
+
 // ---------------------------------------------------------------- 6c. 🤖 the Bot Invasion (after the bot hunt)
 async function testBotWar(t) {
   const { Game, ls, win } = t;
@@ -850,6 +913,8 @@ async function runEnv(name, scripts, opts) {
   await testEffects(t);
   testBonusItems(t, opts.online);
   await testReaper(t);
+  await testCupid(t);
+  await testSeasonDealers(t);
   await testBotWar(t);
   await testSnowGlobe(t);
   check('no runtime errors during tests', envErrors.length === 0, envErrors.slice(0, 3));

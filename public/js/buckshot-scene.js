@@ -1089,6 +1089,8 @@ const GameScene = {
     this.opponentMesh = group;
     this.scene.add(group);
     this._buildReaper(group);
+    this._buildCupid(group);
+    this._buildSeasons(group);
   },
 
   // ☠️ The Grim Reaper (Halloween): a black hood and robe over the dealer, burning eyes and a scythe.
@@ -1114,6 +1116,92 @@ const GameScene = {
     dealer.add(g);
     this.reaperMesh = g;
   },
+  // 💘 Cupid (Valentine's): pink wings, a golden halo, a big heart on the chest and a bow. Built once with the
+  // dealer and only shown by setCupid(true).
+  _buildCupid(dealer) {
+    const g = new THREE.Group();
+    const pink = new THREE.MeshStandardMaterial({ color: 0xffb8d9, roughness: 0.6, emissive: 0x551133, emissiveIntensity: 0.25 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xff2d6f, roughness: 0.4, emissive: 0x88002a, emissiveIntensity: 0.6 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffd24a, roughness: 0.3, metalness: 0.7, emissive: 0x553300, emissiveIntensity: 0.4 });
+    for (const sx of [-1, 1]) {   // wings: two stacked feathery ovals each side
+      for (let k = 0; k < 2; k++) {
+        const w = new THREE.Mesh(new THREE.SphereGeometry(0.3 - k * 0.08, 14, 10), pink);
+        w.scale.set(1.3, 0.55, 0.12); w.position.set(sx * (0.42 + k * 0.1), 1.25 - k * 0.16, -0.12); w.rotation.z = sx * (0.5 + k * 0.25); g.add(w);
+      }
+    }
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 8, 24), gold);
+    halo.rotation.x = Math.PI / 2; halo.position.set(0, 1.78, 0); g.add(halo);
+    const heart = new THREE.Group();   // two balls and a cone = a heart
+    for (const hx of [-0.045, 0.045]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), red); b.position.set(hx, 0.03, 0); heart.add(b); }
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.13, 12), red); tip.rotation.z = Math.PI; tip.position.set(0, -0.05, 0); heart.add(tip);
+    heart.position.set(0, 1.05, 0.24); g.add(heart);
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.014, 6, 20, Math.PI), gold);
+    bow.rotation.z = -Math.PI / 2; bow.position.set(0.55, 1.0, 0.15); g.add(bow);
+    const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.62, 6), gold);
+    arrow.rotation.z = Math.PI / 2; arrow.position.set(0.5, 1.0, 0.16); g.add(arrow);
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.06, 8), red); head.rotation.z = Math.PI / 2; head.position.set(0.19, 1.0, 0.16); g.add(head);
+    g.visible = false; g.name = 'cupid';
+    dealer.add(g);
+    this.cupidMesh = g;
+  },
+  // 🌸 ☀️ 🍂 The season bosses in the dealer's chair: 🐰 Blossom, 🐲 Sunbeam and 🧙‍♀️ Harvest. Each has its own head, so the
+  // dealer's is hidden. Built once with the dealer and only shown by setSeason('spring' | 'summer' | 'harvest').
+  _buildSeasons(dealer) {
+    this._dealerFace = dealer.children.filter((o) => o.isMesh && o.position.y >= 1.3 && !(this.cyborgParts || []).includes(o));   // his head, face and hat
+    this._faceHidden = false;
+    const mat = (c, glow) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, emissive: c, emissiveIntensity: glow || 0.12 });
+    const put = (g, geo, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); g.add(o); return o; };
+    const ball = (r) => new THREE.SphereGeometry(r, 16, 12), cone = (r, h, n) => new THREE.ConeGeometry(r, h, n || 14), rod = (r, h) => new THREE.CylinderGeometry(r, r, h, 10);
+    const black = mat(0x15151a, 0), white = mat(0xffffff, 0.15), G = {};
+    const eyes = (g, y, z, r) => { for (const x of [-0.06, 0.06]) { put(g, ball(r), white, x, y, z); put(g, ball(r * 0.6), black, x, y, z + r * 0.62); } };
+
+    const b = G.spring = new THREE.Group(), fur = mat(0xfff4f8), pink = mat(0xff9ecb, 0.2), orange = mat(0xff8c1a, 0.2), leaf = mat(0x4caf50, 0.15);
+    put(b, ball(0.17), fur, 0, 1.48, 0.02);
+    for (const sx of [-1, 1]) {
+      put(b, ball(0.06), fur, sx * 0.09, 1.76, 0, 0, 0, -sx * 0.18).scale.set(0.9, 3.4, 0.6);
+      put(b, ball(0.035), pink, sx * 0.09, 1.76, 0.03, 0, 0, -sx * 0.18).scale.set(0.9, 4.2, 0.5);
+      put(b, ball(0.045), fur, sx * 0.045, 1.42, 0.16);
+    }
+    eyes(b, 1.51, 0.16, 0.03);
+    put(b, ball(0.022), pink, 0, 1.455, 0.2);
+    put(b, new THREE.BoxGeometry(0.035, 0.045, 0.012), white, 0, 1.375, 0.18);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; put(b, ball(0.03), mat([0xff7eb6, 0xffe066, 0xb39ddb][i % 3], 0.3), Math.cos(a) * 0.145, 1.61, 0.02 + Math.sin(a) * 0.145); }
+    put(b, cone(0.055, 0.42), orange, 0.5, 1.0, 0.16, Math.PI); for (const z of [-0.35, 0, 0.35]) put(b, cone(0.02, 0.16, 6), leaf, 0.5 - z * 0.12, 1.28, 0.16, 0, 0, z);
+
+    const d = G.summer = new THREE.Group(), gold = mat(0xffa726, 0.25), belly = mat(0xffe08a, 0.2), wing = mat(0xff7043, 0.25), horn = mat(0xfff3c9, 0.15);
+    put(d, ball(0.165), gold, 0, 1.49, 0);
+    put(d, ball(0.1), belly, 0, 1.43, 0.15).scale.set(1, 0.7, 1.1);
+    for (const sx of [-1, 1]) {
+      put(d, ball(0.014), black, sx * 0.035, 1.46, 0.25);
+      put(d, cone(0.03, 0.17), horn, sx * 0.09, 1.7, -0.02, 0, 0, -sx * 0.35);
+      const w = put(d, new THREE.CircleGeometry(0.46, 4, 0, Math.PI / 2), wing, sx * 0.2, 1.05, -0.16, 0, sx > 0 ? 0 : Math.PI, 0.35); w.material.side = THREE.DoubleSide;
+    }
+    eyes(d, 1.545, 0.135, 0.034);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; put(d, cone(0.03, 0.12, 6), mat(0xffe066, 0.6), Math.cos(a) * 0.21, 1.5 + Math.sin(a) * 0.21, -0.06, 0, 0, a - Math.PI / 2); }
+    put(d, ball(0.12), belly, 0, 1.02, 0.17).scale.set(1, 1.3, 0.5);
+
+    const w = G.harvest = new THREE.Group(), skin = mat(0x8bc34a), hat = mat(0x4a2466, 0.2), hair = mat(0xe67e22, 0.2), wood = mat(0x8d5a2b), straw = mat(0xf1c40f, 0.15);
+    put(w, ball(0.155), skin, 0, 1.47, 0.01);
+    eyes(w, 1.5, 0.14, 0.028);
+    put(w, cone(0.022, 0.09, 8), skin, 0, 1.455, 0.19, Math.PI / 2);
+    put(w, new THREE.TorusGeometry(0.05, 0.008, 6, 14, Math.PI), black, 0, 1.42, 0.15, 0, 0, Math.PI);
+    for (const sx of [-1, 1]) put(w, ball(0.065), hair, sx * 0.15, 1.42, -0.02).scale.set(0.8, 2, 0.9);
+    put(w, new THREE.CylinderGeometry(0.27, 0.27, 0.02, 20), hat, 0, 1.59, 0);
+    put(w, cone(0.15, 0.4), hat, 0, 1.79, 0, 0, 0, -0.1);
+    put(w, new THREE.CylinderGeometry(0.153, 0.157, 0.05, 18), straw, 0, 1.625, 0);
+    put(w, rod(0.016, 1.3), wood, 0.55, 1.05, 0.08); put(w, cone(0.11, 0.34), straw, 0.55, 1.82, 0.08, Math.PI);
+
+    this.seasonMeshes = G;
+    for (const id of Object.keys(G)) { G[id].visible = false; G[id].name = 'season-' + id; dealer.add(G[id]); }
+  },
+  setSeason(id) {   // (call it after setReaper: that one brings the dealer's own head back)
+    for (const [k, g] of Object.entries(this.seasonMeshes || {})) g.visible = k === id;
+    if (!id && !this._faceHidden) return;
+    const reaper = !!(this.reaperMesh && this.reaperMesh.visible);
+    for (const o of this._dealerFace || []) o.visible = !id && !(reaper && o.name === 'opponentHead');
+    this._faceHidden = !!id;
+  },
+  setCupid(on) { if (this.cupidMesh) this.cupidMesh.visible = !!on; },
   setReaper(on) {
     if (!this.opponentMesh) return;
     if (this.reaperMesh) this.reaperMesh.visible = !!on;

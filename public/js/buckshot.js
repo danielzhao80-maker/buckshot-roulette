@@ -87,8 +87,12 @@ const Game = {
     GameScene.setSnowGlobe(this.mode === 'offline'); // 🔮 secret snow globe: offline only
     this.reaper = this._rollReaper();
     this.botwar = this._rollBotWar(); if (this.botwar) this.reaper = false;   // 🤖
+    this.cupid = !this.reaper && !this.botwar && this._rollCupid();   // 💘
+    this.season = !this.reaper && !this.botwar && !this.cupid ? this._rollSeason() : '';   // 🌸 ☀️ 🍂
     this.maxRounds = this.botwar ? 1 : 3;
     GameScene.setReaper(this.reaper);
+    if (GameScene.setCupid) GameScene.setCupid(this.cupid);
+    if (GameScene.setSeason) GameScene.setSeason(this.season);
     if (this.botwar && GameScene.botMaster) GameScene.botMaster();   // 👾 the dealer, as the Bot Master
     GameAudio.init();
 
@@ -97,6 +101,8 @@ const Game = {
       this._showMessage('AIM & CLICK TO FIRE');
     };
     if (this.reaper) setTimeout(() => this._showMessage('☠️ THE GRIM REAPER TAKES THE SEAT · WIN +50 🍬 · LOSE −60 🍬'), 400);
+    if (this.cupid) setTimeout(() => this._showMessage('💘 CUPID TAKES THE SEAT · WIN +50 💖 · LOSE −30 💖'), 400);
+    if (this._seasonInfo()) { const s = this._seasonInfo(); setTimeout(() => this._showMessage(s.bossEmoji + ' ' + s.boss.toUpperCase() + ' TAKES THE SEAT · WIN +50 ' + s.curEmoji + ' · LOSE −30 ' + s.curEmoji), 400); }
 
     document.addEventListener('click', () => GameAudio.resume(), { once: true });
 
@@ -128,8 +134,12 @@ const Game = {
     GameScene.init();
     GameScene.setSnowGlobe(this.mode === 'offline'); // 🔮 secret snow globe: offline only
     this.reaper = !!saved.reaper;
+    this.cupid = !!saved.cupid;
+    this.season = saved.season || '';
     this.botwar = false; this.maxRounds = 3;
     GameScene.setReaper(this.reaper);
+    if (GameScene.setCupid) GameScene.setCupid(this.cupid);
+    if (GameScene.setSeason) GameScene.setSeason(this.season);
     GameAudio.init();
     GameScene.onShoot = (target) => this.playerShoot(target);
     GameScene.onGunPickedUp = () => this._showMessage('AIM & CLICK TO FIRE');
@@ -307,7 +317,7 @@ const Game = {
         this._showMessage(insight ? '👁️ Sharp Eyes: ' + insight.toUpperCase() + ' · PICK UP THE SHOTGUN' : 'PICK UP THE SHOTGUN');
       }, 1000);
     } else {
-      this.els.turnText.textContent = this.reaper ? "☠️ REAPER'S TURN" : this.botwar ? "👾 BOT MASTER'S TURN" : "DEALER'S TURN";
+      this.els.turnText.textContent = this.reaper ? "☠️ REAPER'S TURN" : this.cupid ? "💘 CUPID'S TURN" : this._seasonInfo() ? this._seasonInfo().bossEmoji + ' ' + this._seasonName() + "'S TURN" : this.botwar ? "👾 BOT MASTER'S TURN" : "DEALER'S TURN";
       this.els.turnIndicator.classList.remove('hidden');
       this.els.itemButtons.classList.add('hidden');
 
@@ -357,6 +367,44 @@ const Game = {
   },
   _pMax() { return this.botwar ? 3 : this.maxLives; },
   _botKing() { try { return this.mode !== 'online' && !!(window.ArcadeShop && ArcadeShop.botKing && ArcadeShop.botKing()); } catch (e) { return false; } },   // your max lives (3 against the bots)
+  /** 💘 Valentine's (Monster Attack!'s event): offline, Cupid sometimes takes the dealer's seat — every time
+   *  after the flag monster_attack_vl_cupid_next, otherwise 5% of games. Beat her: +50 hearts, once — then she
+   *  is gone for the year. Lose: she steals 30 (each time, until you beat her). */
+  _rollCupid() {
+    const V = window.ArcadeShop && ArcadeShop.valentine;
+    if (this.mode !== 'offline' || !V || !V.on() || V.claimed('cupid')) return false;
+    try { if (localStorage.getItem('monster_attack_vl_cupid_next') === '1') { localStorage.removeItem('monster_attack_vl_cupid_next'); return true; } } catch (e) {}
+    return Math.random() < 0.05;
+  },
+  /** 🌸 ☀️ 🍂 The three seasons (Monster Attack!'s events): offline, the season's boss sometimes takes the dealer's
+   *  seat — every time after "Challenge … in Buckshot" in Monster Attack!'s event menu, otherwise 5% of games. Beat
+   *  them: +50 petals / shells / acorns, 5 of the special item and the season boost, once a year. Lose: −30. */
+  _seasonInfo() { return (this.season && window.ArcadeShop && ArcadeShop.SEASONS && ArcadeShop.SEASONS[this.season]) || null; },
+  _seasonName() { const s = this._seasonInfo(); return s ? s.boss.split(' ')[0].toUpperCase() : 'DEALER'; },
+  _rollSeason() {
+    const s = window.ArcadeShop && ArcadeShop.seasonNow && ArcadeShop.seasonNow();
+    if (this.mode !== 'offline' || !s || s.claimed('dealer')) return '';
+    const k = 'monster_attack_' + s.key + '_dealer_next';
+    try { if (localStorage.getItem(k) === '1') { localStorage.removeItem(k); return s.id; } } catch (e) {}
+    return Math.random() < 0.05 ? s.id : '';
+  },
+  _seasonPrize(playerWon) {   // → the words for the end screen
+    const s = this._seasonInfo(); if (!s) return '';
+    if (!playerWon) return ' · ' + s.bossEmoji + ' ' + this._seasonName() + ' TOOK ' + (-s.add(-30)) + ' ' + s.curEmoji;
+    const n = s.winOnce('dealer', 50); if (!n) return '';
+    try { localStorage.removeItem('monster_attack_' + s.key + '_dealer_next'); } catch (e) {}
+    s.addTokens(5); s.startBoost();
+    return ' · ' + s.bossEmoji + ' ' + this._seasonName() + ' BEATEN +' + n + ' ' + s.curEmoji + ' +5 ' + s.token.emoji;
+  },
+  _cupidHearts(playerWon) {
+    if (!this.cupid) return 0;
+    const V = window.ArcadeShop && ArcadeShop.valentine;
+    if (!V) return 0;
+    if (!playerWon) return V.addHearts(-30);
+    const n = V.addHearts(50);
+    try { localStorage.setItem(V.onceKey('cupid'), '1'); localStorage.removeItem('monster_attack_vl_cupid_next'); } catch (e) {}
+    return n;
+  },
   _reaperCandy(playerWon) {
     if (!this.reaper) return 0;
     const H = window.ArcadeShop && ArcadeShop.halloween;
@@ -780,19 +828,19 @@ const Game = {
 
     GameScene.disableInteraction();
 
-    const candy = this._reaperCandy(playerWon);
+    const candy = this._reaperCandy(playerWon), hearts = this._cupidHearts(playerWon), seaText = this._seasonPrize(playerWon);
     if (playerWon && !this._lostLife && window.ArcadeShop && ArcadeShop.earnTitle) ArcadeShop.earnTitle('bs-untouchable', '🛡️ UNTOUCHABLE! You won without losing a single life — title unlocked!');   // 🏅
     if (playerWon && this.botwar) try { window.ArcadeShop && ArcadeShop.winBotWar && ArcadeShop.winBotWar('bs'); } catch (e) {}   // 🤖
     if (!playerWon && this.botwar) try { window.ArcadeShop && ArcadeShop.loseBotWar && ArcadeShop.loseBotWar('bs'); } catch (e) {}   // 💥 Cannon Fodder
     if (playerWon && this.botwar) { GameAudio.playWin(); this.els.gameOverText.textContent = '👾 YOU BEAT THE BOT MASTER!'; this.els.gameOverText.style.color = '#44ff44'; GameScene.opponentDeath(); }
     else if (playerWon) {
       GameAudio.playWin();
-      this.els.gameOverText.textContent = (streak > 1 ? 'YOU WIN · 🔥 ' + streak + ' IN A ROW' : 'YOU WIN') + (candy ? ' · ☠️ REAPER BEATEN +' + candy + ' 🍬' : '');
+      this.els.gameOverText.textContent = (streak > 1 ? 'YOU WIN · 🔥 ' + streak + ' IN A ROW' : 'YOU WIN') + (candy ? ' · ☠️ REAPER BEATEN +' + candy + ' 🍬' : '') + (hearts ? ' · 💘 CUPID BEATEN +' + hearts + ' 💖' : '') + seaText;
       this.els.gameOverText.style.color = '#44ff44';
       GameScene.opponentDeath();
     } else {
       GameAudio.playLose();
-      this.els.gameOverText.textContent = 'YOU LOSE' + (this.reaper ? ' · ☠️ THE REAPER TOOK ' + (-candy) + ' 🍬' : '');
+      this.els.gameOverText.textContent = 'YOU LOSE' + (this.reaper ? ' · ☠️ THE REAPER TOOK ' + (-candy) + ' 🍬' : '') + (this.cupid ? ' · 💘 CUPID STOLE ' + (-hearts) + ' 💖' : '') + seaText;
       this.els.gameOverText.style.color = '#ff4444';
       GameScene.cameraShake();
     }
@@ -901,6 +949,8 @@ const Game = {
   /** Show a floating message that auto-fades after 2 seconds. */
   _showMessage(text) {
     if (this.reaper) text = String(text).replace(/DEALER/g, 'REAPER');
+    if (this.cupid) text = String(text).replace(/DEALER/g, 'CUPID');
+    if (this.season) text = String(text).replace(/DEALER/g, this._seasonName());
     if (this.botwar) text = String(text).replace(/DEALER/g, 'BOT MASTER');
     this.els.messageText.textContent = text;
     this.els.messageDisplay.classList.remove('hidden');
@@ -933,7 +983,7 @@ const Game = {
       maxLives: this.maxLives,
       shells: this.shells, shellIndex: this.shellIndex,
       playerItems: this.playerItems, dealerItems: this.dealerItems,
-      isPlayerTurn: this.isPlayerTurn, reaper: !!this.reaper
+      isPlayerTurn: this.isPlayerTurn, reaper: !!this.reaper, cupid: !!this.cupid, season: this.season || ''
     };
   },
 
