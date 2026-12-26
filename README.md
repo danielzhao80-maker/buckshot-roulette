@@ -14,6 +14,7 @@
 
 - 🎯 Live and blank shells: shoot your opponent… or risk yourself
 - 🧰 Items that change the round
+- 📜 A new daily quest every day (offline games)
 - 🤖 Offline against a bot, 🌐 online against a friend
 
 ## Play it on your computer

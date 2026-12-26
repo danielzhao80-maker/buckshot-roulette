@@ -19,6 +19,52 @@
 const BONUS_ITEMS_KEY = 'buckshot_bonus_items';
 const EXTRA_LIVES_KEY = 'buckshot_extra_lives';
 
+// 📜 THE DAILY QUEST: one a day, a different one every day (they take turns). Offline games only. Finishing it pays 🪙 1 play
+// coin and 🎁 2 bonus items, once a day. Game calls DailyQuest.hit(kind); the menus show it in every .daily-quest box.
+const DailyQuest = {
+  KEY: 'buckshot_daily_quest',
+  LIST: [
+    { kind: 'win',      n: 1, emoji: '🏆', text: 'Win 1 game' },
+    { kind: 'blank',    n: 3, emoji: '🍀', text: 'Shoot yourself with 3 blanks' },
+    { kind: 'hit',      n: 8, emoji: '🎯', text: 'Hit the dealer with 8 live shots' },
+    { kind: 'item',     n: 5, emoji: '🎒', text: 'Use 5 items' },
+    { kind: 'round',    n: 3, emoji: '🥊', text: 'Win 3 rounds' },
+    { kind: 'saw',      n: 1, emoji: '🪚', text: 'Saw the barrel, then hit the dealer' },
+    { kind: 'flawless', n: 1, emoji: '🛡️', text: 'Win a round without losing a life' }
+  ],
+  dayNo(d) { d = d || new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); },   // your own midnight
+  today(d) { return this.LIST[this.dayNo(d) % this.LIST.length]; },
+  state() {
+    let s = {}; try { s = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) {}
+    return s.day === this.dayNo() ? { day: s.day, n: Math.max(0, Math.floor(+s.n) || 0), done: !!s.done } : { day: this.dayNo(), n: 0, done: false };
+  },
+  hit(kind) {
+    const q = this.today(), s = this.state();
+    if (q.kind !== kind || s.done) return false;
+    s.n++; s.done = s.n >= q.n;
+    try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) { return false; }
+    const toast = (m) => { try { window.ArcadeShop && ArcadeShop.toast && ArcadeShop.toast(m); } catch (e) {} };
+    if (s.done) {
+      try {
+        if (window.ArcadeShop && ArcadeShop.update) ArcadeShop.update((v) => { v.coins += 1; });
+        localStorage.setItem(BONUS_ITEMS_KEY, String(Math.min(99, (parseInt(localStorage.getItem(BONUS_ITEMS_KEY), 10) || 0) + 2)));
+      } catch (e) {}
+      toast('📜 DAILY QUEST DONE! 🪙 +1 play coin · 🎁 +2 bonus items');
+    } else toast('📜 ' + q.text + ': ' + s.n + ' / ' + q.n);
+    this.render();
+    return true;
+  },
+  render() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    const q = this.today(), s = this.state();
+    document.querySelectorAll('.daily-quest').forEach((el) => {
+      el.classList.toggle('done', s.done);
+      el.innerHTML = '<b>📜 DAILY QUEST</b><span>' + q.emoji + ' ' + q.text + (s.done ? '' : ' · ' + s.n + ' / ' + q.n) + '</span><small>' +
+        (s.done ? '✅ Done! A new one comes tomorrow.' : 'Prize: 🪙 1 play coin + 🎁 2 bonus items · offline games') + '</small>';
+    });
+  }
+};
+
 const Game = {
   // ── Game State ────────────────────────────────────────────
   mode: null,       // 'offline' or 'online'
@@ -156,6 +202,7 @@ const Game = {
     SaveSystem.start(() => this.getSaveState());
   },
 
+  _daily(kind) { if (this.mode === 'offline') DailyQuest.hit(kind); },   // 📜
   // ── Round & Shell Management ─────────────────────────────
 
   /** Begin a new round: reset HP, load shells, deal items. */
@@ -164,6 +211,7 @@ const Game = {
     this.knownShell = null;
     this._cuffed = false;
 
+    this._roundHurt = false;   // 📜 (a round without losing a life)
     // Set charges for this round
     this.maxLives = this.roundCharges[this.round - 1] || 6;
     this.playerLives = this.maxLives;
@@ -472,6 +520,7 @@ const Game = {
         }
         this.dealerLives = Math.max(0, this.dealerLives - damage);
         await GameScene.opponentHitReaction();
+        this._daily('hit'); if (this.sawedOff) this._daily('saw');   // 📜
         this._showMessage((target === 'cyborg' ? '⚡ SPARKS! ' : '') + 'LIVE ROUND! -' + damage + (power ? ' · 🔥 Hot Shell +1!' : ''));
 
         if (this.dealerLives <= 0) {
@@ -491,7 +540,7 @@ const Game = {
           else { await this._delay(900); this._showMessage(msg2); }
         }
       } else {
-        this.playerLives = Math.max(0, this.playerLives - damage); this._lostLife = true;
+        this.playerLives = Math.max(0, this.playerLives - damage); this._lostLife = true; this._roundHurt = true;
         await GameScene.cameraShake();
         this._showMessage('LIVE ROUND! -' + damage);
 
@@ -519,6 +568,7 @@ const Game = {
       this.updateUI();
 
       if (target === 'self') {
+        this._daily('blank');   // 📜
         if (++this._selfBlanks === 3 && window.ArcadeShop && ArcadeShop.earnTitle) ArcadeShop.earnTitle('bs-gambler', '🎰 GAMBLER! You shot yourself with 3 blanks in one game — a secret title!');   // 🤫
         // Blank on self = extra turn
         this._checkShellsEmpty() || this._nextTurn(false);
@@ -579,7 +629,7 @@ const Game = {
       GameScene.opponentPutGunDown();
 
       if (target === 'opponent') {
-        this.playerLives = Math.max(0, this.playerLives - damage); this._lostLife = true;
+        this.playerLives = Math.max(0, this.playerLives - damage); this._lostLife = true; this._roundHurt = true;
         await GameScene.cameraShake();
         this._showMessage('LIVE ROUND! -' + damage);
 
@@ -698,6 +748,7 @@ const Game = {
     const item = this.playerItems[index];
     if (!item) return;
 
+    if (!(item === 'cigarettes' && this.playerLives >= this._pMax()) && !(item === 'sticky_fingers' && !this.dealerItems.length)) this._daily('item');   // 📜 (not when you get it back)
     this.playerItems.splice(index, 1);
     if (GameScene.playerItemBurst) GameScene.playerItemBurst(index); // arcade ability skin (cosmetic)
     if (GameScene.removePlayerItem) GameScene.removePlayerItem(index);
@@ -800,6 +851,7 @@ const Game = {
   _roundWon() {
     this.updateUI();
 
+    this._daily('round'); if (!this._roundHurt) this._daily('flawless');   // 📜
     if (this.round >= this.maxRounds) {
       // Won the whole game
       this._endGame(true);
@@ -829,6 +881,7 @@ const Game = {
     GameScene.disableInteraction();
 
     const candy = this._reaperCandy(playerWon), hearts = this._cupidHearts(playerWon), seaText = this._seasonPrize(playerWon);
+    if (playerWon) this._daily('win');   // 📜
     if (playerWon && !this._lostLife && window.ArcadeShop && ArcadeShop.earnTitle) ArcadeShop.earnTitle('bs-untouchable', '🛡️ UNTOUCHABLE! You won without losing a single life — title unlocked!');   // 🏅
     if (playerWon && this.botwar) try { window.ArcadeShop && ArcadeShop.winBotWar && ArcadeShop.winBotWar('bs'); } catch (e) {}   // 🤖
     if (!playerWon && this.botwar) try { window.ArcadeShop && ArcadeShop.loseBotWar && ArcadeShop.loseBotWar('bs'); } catch (e) {}   // 💥 Cannon Fodder
@@ -1047,6 +1100,8 @@ const Game = {
     location.reload();
   }
 };
+
+DailyQuest.render();
 
 // 🤖 THE BOT INVASION button — shown once every hidden bot is found (Robert's mission in REBUILD)
 (function botWarButton() {

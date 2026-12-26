@@ -124,6 +124,37 @@ function tools(win) {
 const lv = (o) => { const a = {}; for (const k in o) a['buckshot:' + k] = o[k]; return a; };
 const ids = (...ks) => ks.map((k) => 'buckshot:' + k);
 
+// ---------------------------------------------------------------- 📜 the daily quest
+function testDailyQuest(t) {
+  section('📜 daily quest');
+  const { win, Game } = t, Q = win.__run('DailyQuest'), ls = win.localStorage;
+  const day = (n) => new Date(2026, 11, 20 + n);
+  const week = Array.from({ length: 7 }, (_, i) => Q.today(day(i)).kind);
+  check('7 days, 7 different quests', new Set(week).size === 7, week);
+  check('a different one every day, for a year', Array.from({ length: 365 }, (_, i) => i).every((i) => Q.today(day(i)) !== Q.today(day(i + 1))));
+  check('it changes at your own midnight', Q.dayNo(new Date(2026, 11, 27, 23, 59)) + 1 === Q.dayNo(new Date(2026, 11, 28, 0, 0)));
+  const realDay = Q.dayNo, keepCoins = ls.getItem(SAVE_KEY), keepBonus = ls.getItem(BONUS_KEY), mode = Game.mode;
+  for (let i = 0; i < 7; i++) {
+    const q = Q.LIST[i], d = 7000 + i; Q.dayNo = () => d;   // 7000 % 7 = 0
+    t.setSave({ coins: 0 }); ls.removeItem(BONUS_KEY); Game.mode = 'offline';
+    Q.LIST.forEach((o) => { if (o !== q) for (let k = 0; k < 9; k++) Game._daily(o.kind); });
+    check(q.kind + ": other quests don't count", Q.state().n === 0);
+    for (let k = 1; k < q.n; k++) Game._daily(q.kind);
+    check(q.kind + ': not done early', !Q.state().done && JSON.parse(ls.getItem(SAVE_KEY)).coins === 0);
+    Game.mode = 'online'; Game._daily(q.kind); check(q.kind + ": online doesn't count", !Q.state().done); Game.mode = 'offline';
+    Game._daily(q.kind); Game._daily(q.kind);
+    check(q.kind + ': done, paid once', Q.state().done && JSON.parse(ls.getItem(SAVE_KEY)).coins === 1 && ls.getItem(BONUS_KEY) === '2', [Q.state(), ls.getItem(BONUS_KEY)]);
+  }
+  const boxes = [...win.document.querySelectorAll('.daily-quest')];
+  check('shown on the menu and the pause screen, done', boxes.length === 2 && boxes.every((b) => /Done!/.test(b.textContent)));
+  Q.dayNo = () => 7007; Q.render();
+  check('the next day: a new one, from 0', !Q.state().done && Q.state().n === 0 && boxes.every((b) => /0 \/ 1/.test(b.textContent)));
+  Q.dayNo = realDay; Game.mode = mode; ls.removeItem(Q.KEY);
+  for (const [k, v] of [[SAVE_KEY, keepCoins], [BONUS_KEY, keepBonus]]) v === null ? ls.removeItem(k) : ls.setItem(k, v);
+  const src = read('js/buckshot.js');
+  check('every kind is counted somewhere in the game', Q.LIST.every((q) => src.includes("this._daily('" + q.kind + "')") && HTML.includes("this._daily('" + q.kind + "')")));
+}
+
 // ---------------------------------------------------------------- 1. abilities via ArcadeShop.abilityValue
 function testAbilityValues(t) {
   section('ability values (abilityValue after setGame)');
@@ -912,6 +943,7 @@ async function runEnv(name, scripts, opts) {
   stubGame(t);
   await testEffects(t);
   testBonusItems(t, opts.online);
+  testDailyQuest(t);
   await testReaper(t);
   await testCupid(t);
   await testSeasonDealers(t);
